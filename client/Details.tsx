@@ -3,7 +3,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, Check, Copy, TriangleAlert, X, ShieldCheck, Clock3 } from 'lucide-react'
 import type { Issue } from '../shared/ingestion'
 
-import { rule, type Metadata, type Service, type Report } from '../shared/metrics'
+import { viewLink } from './links'
+import { earlyRule, rule, type Metadata, type Service, type Report } from '../shared/metrics'
 import { date, label, number, percent, share } from './format'
 import { Trend } from './Charts'
 import { Terrain } from './Terrain'
@@ -105,7 +106,10 @@ function handoff(s: Service, view: Report) {
       ? 'Estimated ' +
         number(Math.round(c.excess)) +
         ' excess errors at current volume. Check deployments and upstream dependencies around the initial rise.'
-      : 'No regression confirmed.',
+      : s.warning
+        ? 'Early warning. ' + warningText(s.warning) + ' Review recent errors and latency.'
+        : 'No regression confirmed.',
+    viewLink({ from: view.days[0].date, to: end.date, service: s.name }),
   ].join('\n')
 }
 function CopySummary({ text }: { text: string }) {
@@ -133,6 +137,27 @@ function CopySummary({ text }: { text: string }) {
     </>
   )
 }
+function warningText(warning: NonNullable<Service['warning']>) {
+  const [first, last] = warning.recent
+  return (
+    'Error rate reached ' +
+    percent(first.rate) +
+    ' and ' +
+    percent(last.rate) +
+    ' on consecutive days, up from a ' +
+    percent(warning.baseline.rate) +
+    ' baseline.'
+  )
+}
+function EarlyRule() {
+  return (
+    <>
+      Both daily error rates must reach at least {earlyRule.ratio}× the preceding seven-day rate and
+      rise by {earlyRule.increase} percentage points or more. Each of the nine days needs at least{' '}
+      {number(earlyRule.minDailyRequests)} requests.
+    </>
+  )
+}
 function Rule() {
   return (
     <>
@@ -150,9 +175,10 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
   const end = s.history.at(-1)!.date
   const available = view.services.filter((item) => item.comparison).length
   const gap = s.history.slice(-14).find((day) => day.count === 0)
-  const Flag = c?.flagged ? TriangleAlert : available ? ShieldCheck : Clock3
-  const title =
-    c?.flagged && view.services.length === 1
+  const Flag = c?.flagged || s.warning ? TriangleAlert : available ? ShieldCheck : Clock3
+  const title = s.warning
+    ? label(s.name) + ' errors elevated for two days'
+    : c?.flagged && view.services.length === 1
       ? label(s.name) + ' error rate reached ' + percent(c.current.rate)
       : c?.flagged
         ? label(s.name) +
@@ -170,14 +196,29 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
       <div className="briefText">
         <div className="kicker">
           <Flag size={15} />
-          {c?.flagged ? 'Needs attention' : available ? 'Weekly check' : 'Limited coverage'}
+          {s.warning
+            ? 'Early warning'
+            : c?.flagged
+              ? 'Needs attention'
+              : available
+                ? 'Weekly check'
+                : 'Limited coverage'}
           <span>·</span>
-          {s.history.length >= 7 && '7-day check · '}
-          {date(s.history.at(-7)?.date ?? s.history[0].date)} – {date(end)}
+          {s.warning ? (
+            date(s.warning.recent[0].date)
+          ) : (
+            <>
+              {s.history.length >= 7 && '7-day check · '}
+              {date(s.history.at(-7)?.date ?? s.history[0].date)}
+            </>
+          )}{' '}
+          – {date(end)}
         </div>
         <h2>{title}</h2>
         <p>
-          {c?.flagged ? (
+          {s.warning ? (
+            warningText(s.warning)
+          ) : c?.flagged ? (
             <>
               Error rate rose from <b>{percent(c.previous.rate)}</b> to{' '}
               <b>{percent(c.current.rate)}</b> {c.traffic < 0 ? 'despite' : 'with'}{' '}
@@ -207,7 +248,7 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
         </p>
         <div className="actions">
           <button onClick={() => open(s)}>
-            {c?.flagged ? 'Investigate ' : 'Review '}
+            {c?.flagged || s.warning ? 'Investigate ' : 'Review '}
             {label(s.name)} <ArrowRight size={16} />
           </button>
           <button
@@ -215,7 +256,11 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
             aria-controls="rule"
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? 'Hide explanation' : c?.flagged ? 'Why was this flagged?' : 'How it works'}
+            {expanded
+              ? 'Hide explanation'
+              : c?.flagged || s.warning
+                ? 'Why was this flagged?'
+                : 'How it works'}
           </button>
         </div>
         <div id="rule" hidden={!expanded}>
@@ -225,9 +270,7 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
               {c.increase.toFixed(2)} percentage points
             </h3>
           )}
-          <p>
-            <Rule />
-          </p>
+          <p>{s.warning ? <EarlyRule /> : <Rule />}</p>
         </div>
       </div>
     </section>
@@ -250,11 +293,31 @@ export function Investigation({ s, view, close }: { s: Service; view: Report; cl
       close={close}
     >
       <div className="row">
-        <span className={'badge ' + (c?.flagged ? 'warn' : '')}>
-          {c?.flagged ? 'Needs attention' : c ? 'No regression' : 'Limited data'}
+        <span className={'badge ' + (c?.flagged ? 'warn' : s.warning ? 'watch' : '')}>
+          {s.warning
+            ? 'Early warning'
+            : c?.flagged
+              ? 'Needs attention'
+              : c
+                ? 'No regression'
+                : 'Limited data'}
         </span>
         <CopySummary text={handoff(s, view)} />
       </div>
+      {s.warning && (
+        <div className="early watch">
+          <h3>
+            Two-day signal · {date(s.warning.recent[0].date)} – {date(end.date)}
+          </h3>
+          <p>{warningText(s.warning)} Check latency and recent changes before escalating.</p>
+          <details>
+            <summary>Warning rule</summary>
+            <p>
+              <EarlyRule />
+            </p>
+          </details>
+        </div>
+      )}
       <h3>
         Weekly comparison · {date(start)} – {date(end.date)}
       </h3>
@@ -292,7 +355,7 @@ export function Investigation({ s, view, close }: { s: Service; view: Report; cl
                 {percent(view.week.rate)}.
               </p>
               <p>
-                First flagged {s.firstFlag && date(s.firstFlag)}. Check deployments and upstream
+                First weekly flag {s.firstFlag && date(s.firstFlag)}. Check deployments and upstream
                 dependencies around the initial rise. The records cannot establish a cause.
               </p>
             </div>
@@ -302,7 +365,7 @@ export function Investigation({ s, view, close }: { s: Service; view: Report; cl
         <p>Insufficient traffic or coverage for two complete weeks.</p>
       )}
       <details>
-        <summary>Detection rule</summary>
+        <summary>Weekly detection rule</summary>
         <p>
           <Rule />
         </p>
@@ -310,11 +373,20 @@ export function Investigation({ s, view, close }: { s: Service; view: Report; cl
       <h3>
         History · {date(s.history[0].date)} – {date(end.date)}
       </h3>
+      {s.firstWarning && (
+        <small className="earlyMarker">First early warning · {date(s.firstWarning)}</small>
+      )}
       {s.firstFlag && <small className="flagMarker">First weekly flag · {date(s.firstFlag)}</small>}
       {(['rate', 'peak', 'requests'] as const).map((key, i) => (
         <div className="history" key={key}>
           <small>{['Daily error rate', 'Daily P95 latency', 'Daily requests'][i]}</small>
-          <Trend days={s.history} metric={key} mainName={label(s.name)} firstFlag={s.firstFlag} />
+          <Trend
+            days={s.history}
+            metric={key}
+            mainName={label(s.name)}
+            firstFlag={s.firstFlag}
+            firstWarning={s.firstWarning}
+          />
         </div>
       ))}
       <h3>Data notes for selected range</h3>

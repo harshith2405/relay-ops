@@ -1,5 +1,7 @@
 # Relay
 
+[![Tests](https://github.com/harshith2405/relay-ops/actions/workflows/test.yml/badge.svg)](https://github.com/harshith2405/relay-ops/actions/workflows/test.yml)
+
 A morning dashboard for deciding which service to investigate first.
 
 [Open the dashboard](https://harshith2405.github.io/relay-ops/) · [Mobile preview](docs/mobile.png) · [Dark mode](docs/night.png)
@@ -22,15 +24,22 @@ The public GitHub Pages demo uses a validated snapshot embedded at build time. T
 
 ## Try a replay
 
-Open the date picker. Move the replay slider to October 20 and apply. Repeat for October 26 to see the first Search alert. The check only uses observations through the chosen end date. The table and totals follow the selected range, while the briefing always compares two weeks. The data quality log covers the whole file.
+Use the date picker or follow the same service through three saved views.
 
-Choose a service to filter the dashboard. Search within the table by name or region. Export CSV uses the dashboard selection. Selecting a row opens its history.
+1. [October 20](https://harshith2405.github.io/relay-ops/?from=2026-10-14&to=2026-10-20&service=search) shows the baseline.
+2. [October 22](https://harshith2405.github.io/relay-ops/?from=2026-10-16&to=2026-10-22&service=search) shows the first early warning. Two daily error rates reached 0.99% and 1.21% against a 0.58% baseline.
+3. [October 26](https://harshith2405.github.io/relay-ops/?from=2026-10-20&to=2026-10-26&service=search) shows the first weekly flag. Open the service to compare both dates on the charts.
+
+The table and totals follow the selected range. Both checks use history through its end date, including earlier days outside the selection. The data quality log covers the whole file.
+
+**Copy link** preserves the dates, service, chart metric, table search and sort order. The search text appears in the URL. **Copy summary** includes a direct link to the service being investigated. Export CSV uses the dashboard selection, while table search only narrows the displayed rows.
 
 The top-right switch follows your device theme on first visit and saves your choice locally. Reduced motion disables the reveal animation.
 
 ## How the numbers work
 
 - **Error rate** divides total errors by total requests. With no traffic the rate is unavailable.
+- **Early warning** compares two consecutive daily error rates with the same traffic-weighted seven-day baseline immediately before them. Each must be at least 1.5 times the baseline and at least 0.3 percentage points higher. Every day needs at least 1,000 requests. This avoids reacting to one isolated spike. Once the weekly rule fires for a service, it takes priority.
 - **Weekly check** compares the last seven days with the preceding seven. Each week needs at least 1,000 requests and traffic every day. Flag a service if the rate at least doubles and rises by 0.5 percentage points or more. With a zero baseline only the point threshold applies. These are triage heuristics. In Search, the error rate and latency start rising around October 21. The weekly check first flags it on October 26. The dashed line in the investigation charts marks detection, which can lag the onset by several days.
 - **Impact** subtracts expected errors at the prior week's rate from observed errors at the current volume. Search recorded 42,156 errors versus about 13,147 expected. The difference of 29,009 is an estimate. The file cannot establish cause or unique users affected.
 - **Latency** uses daily P95 observations. Peak daily P95 is the largest reported value. Computing a true weekly P95 would require a latency distribution.
@@ -63,6 +72,8 @@ The file has 241 rows. Relay accepts 239 and shows six findings. The source stay
 Analytics routes accept inclusive ISO dates. For example, [inspect the final week](http://localhost:3000/api/overview?from=2026-10-24&to=2026-10-30&service=search). Without dates, the API returns the full range.
 
 ## Verification
+
+[GitHub Actions](.github/workflows/test.yml) runs a clean install, tests, both builds and the Chromium suite against Express on pushes and pull requests to main.
 
 After setup, run `npm test` for metric, ingestion and HTTP tests. Fixtures include a regression in an unrelated service and a replay with future observations removed.
 

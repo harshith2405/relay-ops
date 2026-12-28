@@ -22,6 +22,8 @@ import { Numbers, Trends, Spark } from './Charts'
 import { label, number, percent, date, money } from './format'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
+import { defaults, parseLink, sortKeys, viewLink, type Display } from './links'
+import { Share } from './Share'
 import { ThemeSwitch } from './ThemeSwitch'
 import './style.css'
 import './theme.css'
@@ -144,12 +146,19 @@ function download(view: Report, f: Filters) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void }) {
-  const [query, search] = useState('')
-  const [sort, setSort] = useState<{
-    key: 'errors' | 'rate' | 'requests' | 'cost' | 'peak'
-    direction: number
-  }>({ key: 'errors', direction: -1 })
+function ServiceTable({
+  view,
+  open,
+  display,
+  update,
+}: {
+  view: Report
+  open: (s: Service) => void
+  display: Display
+  update: (v: Display) => void
+}) {
+  const { query, sort } = display
+  const search = (value: string) => update({ ...display, query: value })
   const list = view.services.filter((s) =>
     [label(s.name), s.name, s.region].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
   )
@@ -164,6 +173,7 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
           <Search size={16} />
           <input
             aria-label="Search services"
+            maxLength={100}
             placeholder="Search services..."
             value={query}
             onChange={(e) => search(e.target.value)}
@@ -175,7 +185,7 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
           <thead>
             <tr>
               <th>Service</th>
-              {(['requests', 'errors', 'rate', 'peak', 'cost'] as const).map((key, i) => (
+              {sortKeys.map((key, i) => (
                 <th
                   key={key}
                   aria-sort={
@@ -184,7 +194,10 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
                 >
                   <button
                     onClick={() =>
-                      setSort({ key, direction: sort.key === key ? -sort.direction : -1 })
+                      update({
+                        ...display,
+                        sort: { key, direction: sort.key === key ? -sort.direction : -1 },
+                      })
                     }
                   >
                     {['Requests', 'Errors', 'Error rate', 'Peak daily P95', 'Spend'][i]}
@@ -193,7 +206,7 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
                 </th>
               ))}
               <th>Trend</th>
-              <th>Weekly check</th>
+              <th>Signal</th>
               <th />
             </tr>
           </thead>
@@ -219,12 +232,18 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
                   />
                 </td>
                 <td>
-                  <span className={'badge ' + (s.comparison?.flagged ? 'warn' : '')}>
-                    {!s.comparison
-                      ? 'Limited data'
-                      : s.comparison.flagged
-                        ? 'Investigate'
-                        : 'No regression'}
+                  <span
+                    className={
+                      'badge ' + (s.comparison?.flagged ? 'warn' : s.warning ? 'watch' : '')
+                    }
+                  >
+                    {s.warning
+                      ? 'Early warning'
+                      : !s.comparison
+                        ? 'Limited data'
+                        : s.comparison.flagged
+                          ? 'Investigate'
+                          : 'No regression'}
                   </span>
                 </td>
                 <td>
@@ -246,7 +265,21 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
 
 function App() {
   const [meta, setMeta] = useState<Metadata>()
-  const [filters, change] = useState<Filters>()
+  const [filters, setFilters] = useState<Filters>()
+  const [display, setDisplay] = useState(defaults)
+  const [invalid, setInvalid] = useState(false)
+  function change(next: Filters) {
+    const prefs = next.service === filters?.service ? display : { ...display, query: '' }
+    history.pushState(null, '', viewLink(next, prefs))
+    setDisplay(prefs)
+    setInvalid(false)
+    setFilters(next)
+  }
+  function update(next: Display) {
+    if (!filters) return
+    history.replaceState(null, '', viewLink(filters, next) + location.hash)
+    setDisplay(next)
+  }
   const [view, setView] = useState<Report>()
   const [failed, fail] = useState(false)
   const [panel, setPanel] = useState<'quality' | Service>()
@@ -261,12 +294,26 @@ function App() {
   }
   useEffect(() => {
     loadMeta()
-      .then((m) => {
-        setMeta(m)
-        change({ from: shift(m.end, -6) < m.start ? m.start : shift(m.end, -6), to: m.end })
-      })
+      .then(setMeta)
       .catch(() => fail(true))
   }, [])
+  useEffect(() => {
+    if (!meta) return
+    function restore() {
+      const { filters, display, valid } = parseLink(location.search, meta!)
+      setFilters((prev) =>
+        prev?.from === filters.from && prev.to === filters.to && prev.service === filters.service
+          ? prev
+          : filters,
+      )
+      setDisplay(display)
+      setInvalid(!valid)
+      setPanel(undefined)
+    }
+    restore()
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [meta])
   useEffect(() => {
     if (!filters) return
     let current = true
@@ -319,6 +366,7 @@ function App() {
             <Database size={16} />
             Data quality <span>{meta.issues.length}</span>
           </button>
+          <Share key={viewLink(filters, display)} url={viewLink(filters, display)} />
           <button
             className="control export"
             disabled={!view}
@@ -378,11 +426,15 @@ function App() {
             </div>
           </div>
         </div>
+        {invalid && (
+          <div role="alert" className="note">
+            This link has an invalid service or date range. Showing the latest week for all
+            services.
+          </div>
+        )}
         {replay && (
           <div className="note row">
-            <span>
-              Replay through {date(filters.to)} · Weekly check uses only records through this day.
-            </span>
+            <span>Replay through {date(filters.to)} · Later records excluded.</span>
             <button onClick={() => change({ ...filters, from: shift(meta.end, -6), to: meta.end })}>
               <RotateCcw size={14} /> Latest week
             </button>
@@ -411,13 +463,19 @@ function App() {
                   </div>
                 )}
                 <Numbers view={view} />
-                <Trends view={view} open={open} />
+                <Trends
+                  view={view}
+                  open={open}
+                  metric={display.metric}
+                  setMetric={(metric) => update({ ...display, metric })}
+                />
               </>
             )}
-            <ServiceTable key={filters.service} view={view} open={open} />
+            <ServiceTable view={view} open={open} display={display} update={update} />
             <footer>
               Rates use total errors divided by total requests. Weekly checks compare the last two
-              weeks ending {date(filters.to)}.
+              weeks ending {date(filters.to)}. Early warnings compare two days against the preceding
+              week.
             </footer>
             {panel === 'quality' ? (
               <Quality meta={meta} close={close} />

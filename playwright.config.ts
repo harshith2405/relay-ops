@@ -8,7 +8,7 @@ export default defineConfig({
   webServer: process.env.BASE_URL
     ? undefined
     : {
-        command: 'npm start',
+        command: process.env.CI ? 'npm run preview' : 'npm start',
         url: 'http://localhost:3000',
         reuseExistingServer: true,
         timeout: 300000,

@@ -582,16 +582,25 @@ details summary {
   font-size: 13px;
   font-weight: 600;
 }
+.earlyMarker,
 .flagMarker {
   color: var(--warning);
   display: flex;
   align-items: center;
   gap: 7px;
 }
+.earlyMarker:before,
 .flagMarker:before {
   content: '';
   width: 21px;
   border-top: 2px dashed currentColor;
+}
+.earlyMarker {
+  color: var(--teal);
+  margin-bottom: 4px;
+}
+.earlyMarker:before {
+  border-top-style: dotted;
 }
 .history {
   margin-top: 14px;
@@ -876,5 +885,60 @@ details summary {
       transform: translateX(30px);
       opacity: 0.5;
     }
+  }
+}
+
+.share {
+  position: relative;
+}
+.share > div {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: var(--ink);
+  color: var(--surface);
+  width: max-content;
+  padding: 9px 13px;
+  border-radius: 9px;
+  z-index: 1;
+  font-size: 12px;
+}
+.share input {
+  display: block;
+  width: 170px;
+  margin-top: 6px;
+}
+.watch {
+  color: #8c5209;
+  background: #fff2cf;
+}
+[data-theme='dark'] .watch {
+  color: #ffcf79;
+  background: #473519;
+}
+.early {
+  padding: 13px 15px;
+  border-radius: 10px;
+  margin: 15px 0;
+}
+.early p {
+  color: inherit;
+  margin-bottom: 0;
+}
+@media (max-width: 940px) {
+  header .wrap {
+    gap: 12px;
+  }
+  .share button span {
+    display: none;
+  }
+  .share .control {
+    height: 34px;
+    padding: 0 9px;
+  }
+}
+@media (max-width: 450px) {
+  .share > div {
+    right: -75px;
   }
 }

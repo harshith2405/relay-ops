@@ -31,15 +31,33 @@ function series(rows: Row[], dates: string[]): Daily[] {
   return dates.map((date) => ({ date, ...totals(rows.filter((r) => r.date === date)) }))
 }
 export const rule = { ratio: 2, increase: 0.5, minRequests: 1000 }
+function week(days: Daily[]) {
+  const requests = days.reduce((n, d) => n + d.requests, 0)
+  const errors = days.reduce((n, d) => n + d.errors, 0)
+  return { requests, errors, rate: (100 * errors) / requests }
+}
+
+export const earlyRule = { ratio: 1.5, increase: 0.3, minDailyRequests: 1000 }
+
+// Compare both days against the same seven days so the first spike cannot raise its own baseline.
+function earlyWarning(history: Daily[]) {
+  const window = history.slice(-9)
+  if (window.length < 9 || window.some((d) => d.requests < earlyRule.minDailyRequests)) return null
+  const baseline = week(window.slice(0, 7))
+  const recent = window.slice(7)
+  const threshold = Math.max(baseline.rate * earlyRule.ratio, baseline.rate + earlyRule.increase)
+  if (!recent.every((day) => day.rate !== null && day.rate >= threshold)) return null
+  return {
+    baseline,
+    recent,
+    excess: recent.reduce((sum, d) => sum + d.errors - (d.requests * baseline.rate) / 100, 0),
+  }
+}
+
 export function compare(history: Daily[]) {
   const recent = history.slice(-7),
     prior = history.slice(-14, -7)
   if (prior.length !== 7 || history.slice(-14).some((d) => !d.requests)) return null
-  function week(days: Daily[]) {
-    const requests = days.reduce((n, d) => n + d.requests, 0)
-    const errors = days.reduce((n, d) => n + d.errors, 0)
-    return { requests, errors, rate: (100 * errors) / requests }
-  }
   const current = week(recent),
     previous = week(prior)
   if (Math.min(previous.requests, current.requests) < rule.minRequests) return null
@@ -69,9 +87,9 @@ export function report(data: Dataset, { from, to, service }: Filters) {
       const rows = all.filter((r) => r.date >= from)
       const history = series(all, historyDates)
       const comparison = compare(history)
-      const firstFlag = history.find(
-        (d) => compare(history.filter((p) => p.date <= d.date))?.flagged,
-      )?.date
+      const warning = comparison?.flagged ? null : earlyWarning(history)
+      const firstWarning = history.find((_, i) => earlyWarning(history.slice(0, i + 1)))?.date
+      const firstFlag = history.find((_, i) => compare(history.slice(0, i + 1))?.flagged)?.date
       const issues = data.issues.filter(
         (i) => i.service.toLowerCase() === name && i.date <= to && i.date >= from,
       )
@@ -81,6 +99,8 @@ export function report(data: Dataset, { from, to, service }: Filters) {
         history,
         comparison,
         firstFlag,
+        warning,
+        firstWarning,
         issues,
         ...totals(rows),
         days: series(rows, dates),
@@ -100,7 +120,10 @@ export function report(data: Dataset, { from, to, service }: Filters) {
         (!service || r.service === service),
     ),
   )
-  const context = alerts[0] ?? services[0]
+  const warnings = services
+    .filter((s) => s.warning)
+    .sort((a, b) => b.warning!.excess - a.warning!.excess)
+  const context = alerts[0] ?? warnings[0] ?? services[0]
   const others = series(
     selected.filter((r) => r.service !== context.name),
     dates,
@@ -113,6 +136,7 @@ export function report(data: Dataset, { from, to, service }: Filters) {
     others,
     week,
     services,
+    warnings: warnings.map((s) => s.name),
     alerts: alerts.map((s) => s.name),
     context: context.name,
   }

@@ -144,14 +144,23 @@
     display: none;
   }
 }
-@media (max-width: 365px) {
+@media (max-width: 450px) {
   .quality {
     font-size: 0;
-    gap: 2px;
+    gap: 3px;
   }
   .quality svg {
     display: block;
   }
+  header .wrap {
+    gap: 6px;
+  }
+}
+.note button {
+  white-space: nowrap;
+}
+.chart {
+  overflow: clip;
 }
 @media (prefers-reduced-motion: no-preference) {
   .theme {

@@ -110,3 +110,51 @@ it('includes both boundaries', async () => {
   const res = await fetch(url + 'services/search?from=2026-10-29&to=2026-10-30')
   expect(await res.json()).toMatchObject({ count: 2, errors: 18397 })
 })
+
+it('warns before the weekly flag without looking ahead', () => {
+  const to = '2026-10-22'
+  const filters = { from: '2026-10-16', to }
+  const view = report(data, filters)
+  expect(view).toEqual(report(ingest(raw.filter((r) => r.date <= to)), filters))
+  expect(view.warnings).toEqual(['search'])
+  expect(view.alerts).toEqual([])
+  expect(view.context).toBe('search')
+  expect(view.services[0].warning?.baseline.rate).toBeCloseTo(0.581, 3)
+  expect(report(data, { ...filters, to: '2026-10-21' }).warnings).toEqual([])
+  const later = report(data, { ...filters, to: '2026-10-26' })
+  expect(later.warnings).toEqual([])
+  expect(later.alerts).toEqual(['search'])
+  expect(later.services[0].firstWarning).toBe(to)
+  expect(
+    report(data, range)
+      .services.filter((s) => s.firstWarning)
+      .map((s) => s.name),
+  ).toEqual(['search'])
+})
+it('ignores a lone spike, missing dates and low traffic', () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({
+    ...row,
+    service: 'orders',
+    date: shift(row.date, i),
+    requests: 1000,
+    errors: i < 7 ? 2 : 10,
+  }))
+  const filters = { from: row.date, to: rows[8].date }
+  expect(report(ingest(rows), filters).warnings).toEqual(['orders'])
+  for (const sample of [
+    rows.map((r, i) => (i === 7 ? { ...r, errors: 2 } : r)),
+    rows.filter((_, i) => i !== 2),
+    rows.map((r, i) => (i === 8 ? { ...r, requests: 50 } : r)),
+    rows.map((r) => ({ ...r, errors: r.errors === 10 ? 4 : r.errors })),
+    rows.map((r) => ({ ...r, errors: r.errors === 10 ? 105 : 100 })),
+  ])
+    expect(report(ingest(sample), filters).warnings).toEqual([])
+})
+it('returns both detection dates in the service API', async () => {
+  const result = await fetch(url + 'services/search')
+  expect(await result.json()).toMatchObject({
+    firstWarning: '2026-10-22',
+    firstFlag: '2026-10-26',
+    warning: null,
+  })
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import type { Display } from './links'
 import {
   Area,
   AreaChart,
@@ -163,6 +163,7 @@ export function Trend({
   metric,
   other,
   firstFlag,
+  firstWarning,
   mainName = 'Selected',
   secondName = 'Other services',
 }: {
@@ -170,6 +171,7 @@ export function Trend({
   metric: Metric
   other?: Service['days']
   firstFlag?: string
+  firstWarning?: string
   mainName?: string
   secondName?: string
 }) {
@@ -207,6 +209,14 @@ export function Trend({
                     : compact(n)
             }
           />
+          {firstWarning && (
+            <ReferenceLine
+              x={date(firstWarning)}
+              stroke="var(--teal)"
+              strokeDasharray="2 3"
+              strokeWidth={1.5}
+            />
+          )}
           {firstFlag && (
             <ReferenceLine
               x={date(firstFlag)}
@@ -255,8 +265,17 @@ export function Trend({
   )
 }
 
-export function Trends({ view, open }: { view: Report; open: (s: Service) => void }) {
-  const [metric, setMetric] = useState<Metric>('rate')
+export function Trends({
+  view,
+  open,
+  metric,
+  setMetric,
+}: {
+  view: Report
+  open: (s: Service) => void
+  metric: Display['metric']
+  setMetric: (metric: Display['metric']) => void
+}) {
   const focus = view.services.find((s) => s.name === view.context)!
   const single = view.services.length === 1
   return (
@@ -267,7 +286,7 @@ export function Trends({ view, open }: { view: Report; open: (s: Service) => voi
           <select
             aria-label="Trend metric"
             value={metric}
-            onChange={(e) => setMetric(e.target.value as Metric)}
+            onChange={(e) => setMetric(e.target.value as Display['metric'])}
           >
             <option value="rate">Error rate</option>
             <option value="requests">Requests</option>
