@@ -2,7 +2,7 @@
 
 A morning dashboard for deciding which service to investigate first.
 
-[Open the dashboard](https://harshith2405.github.io/relay-ops/) · [Mobile preview](docs/mobile.png)
+[Open the dashboard](https://harshith2405.github.io/relay-ops/) · [Mobile preview](docs/mobile.png) · [Dark mode](docs/night.png)
 
 **Search handled 15% of requests and produced 67% of errors** in the final week of the October 2026 snapshot. Its error rate rose from 0.84% to 2.70% while traffic fell 2.6%. Open **Investigate Search** to compare daily latency and errors, inspect the rule and copy an incident summary.
 
@@ -26,10 +26,12 @@ Open the date picker. Move the replay slider to October 20 and apply. Repeat for
 
 Choose a service to filter the dashboard. Search within the table by name or region. Export CSV uses the dashboard selection. Selecting a row opens its history.
 
+The top-right switch follows your device theme on first visit and saves your choice locally. Reduced motion disables the reveal animation.
+
 ## How the numbers work
 
 - **Error rate** divides total errors by total requests. With no traffic the rate is unavailable.
-- **Weekly check** compares the last seven days with the preceding seven. Each week needs at least 1,000 requests and traffic every day. Flag a service if the rate at least doubles and rises by 0.5 percentage points or more. With a zero baseline only the point threshold applies. These are triage heuristics, not contractual targets.
+- **Weekly check** compares the last seven days with the preceding seven. Each week needs at least 1,000 requests and traffic every day. Flag a service if the rate at least doubles and rises by 0.5 percentage points or more. With a zero baseline only the point threshold applies. These are triage heuristics. In Search, the error rate and latency start rising around October 21. The weekly check first flags it on October 26. The dashed line in the investigation charts marks detection, which can lag the onset by several days.
 - **Impact** subtracts expected errors at the prior week's rate from observed errors at the current volume. Search recorded 42,156 errors versus about 13,147 expected. The difference of 29,009 is an estimate. The file cannot establish cause or unique users affected.
 - **Latency** uses daily P95 observations. Peak daily P95 is the largest reported value. Computing a true weekly P95 would require a latency distribution.
 - **Spend** sums reported nonnegative costs in cents. Missing values stay unavailable. The cards suppress prior-period comparisons when coverage is incomplete.

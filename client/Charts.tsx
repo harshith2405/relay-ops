@@ -3,6 +3,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -23,7 +24,7 @@ const fmt = (key: Metric, n: number | null) =>
         : key === 'peak'
           ? n + ' ms'
           : number(n)
-const colors = ['#6946eb', '#e96244', '#099980']
+const colors = ['var(--brand)', 'var(--danger)', 'var(--teal)']
 export function Spark({
   values,
   color,
@@ -105,7 +106,13 @@ export function Numbers({ view: v }: { view: Report }) {
           <section className="panel stat" key={key}>
             <div>
               <h3>
-                <span className="tile" style={{ color: colors[i], background: colors[i] + '14' }}>
+                <span
+                  className="tile"
+                  style={{
+                    color: colors[i],
+                    background: `color-mix(in srgb, ${colors[i]} 12%, transparent)`,
+                  }}
+                >
                   <Icon size={17} />
                 </span>
                 {['Total requests', 'Error rate', 'Recorded spend'][i]}
@@ -118,7 +125,11 @@ export function Numbers({ view: v }: { view: Report }) {
                   'Partial coverage'
                 ) : delta !== null ? (
                   <>
-                    <b style={{ color: key === 'rate' && delta > 0 ? '#bc422a' : '#555076' }}>
+                    <b
+                      style={{
+                        color: key === 'rate' && delta > 0 ? 'var(--warning)' : 'var(--secondary)',
+                      }}
+                    >
                       {delta > 0 ? '↗ ' : delta < 0 ? '↘ ' : ''}
                       {Math.abs(delta).toFixed(1)}%
                     </b>{' '}
@@ -151,12 +162,14 @@ export function Trend({
   days,
   metric,
   other,
+  firstFlag,
   mainName = 'Selected',
   secondName = 'Other services',
 }: {
   days: Service['days']
   metric: Metric
   other?: Service['days']
+  firstFlag?: string
   mainName?: string
   secondName?: string
 }) {
@@ -169,21 +182,21 @@ export function Trend({
     <div className="chart">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <AreaChart data={data} margin={{ top: 10, right: 22, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} strokeDasharray="4 4" stroke="#e4e6ef" />
+          <CartesianGrid vertical={false} strokeDasharray="4 4" stroke="var(--border)" />
           <XAxis
             dataKey="date"
             tickLine={false}
             axisLine={false}
             tickMargin={9}
             minTickGap={14}
-            tick={{ fontSize: 11, fill: '#687184' }}
+            tick={{ fontSize: 11, fill: 'var(--muted)' }}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
             width={58}
             tickCount={5}
-            tick={{ fontSize: 11, fill: '#687184' }}
+            tick={{ fontSize: 11, fill: 'var(--muted)' }}
             tickFormatter={(n) =>
               metric === 'rate'
                 ? +n.toFixed(3) + '%'
@@ -194,10 +207,24 @@ export function Trend({
                     : compact(n)
             }
           />
+          {firstFlag && (
+            <ReferenceLine
+              x={date(firstFlag)}
+              stroke="var(--warning)"
+              strokeDasharray="4 3"
+              strokeWidth={1.5}
+            />
+          )}
           <Tooltip
             separator="  "
             formatter={(val) => fmt(metric, Number(val))}
-            contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #e4e6ef' }}
+            contentStyle={{
+              fontSize: 12,
+              borderRadius: 10,
+              background: 'var(--surface)',
+              color: 'var(--ink)',
+              border: '1px solid var(--border)',
+            }}
           />
           <Area
             type="linear"
@@ -208,7 +235,7 @@ export function Trend({
             fill={colors[0]}
             fillOpacity={0.08}
             isAnimationActive={false}
-            dot={days.length <= 7 ? { r: 3, fill: 'white', strokeWidth: 2 } : false}
+            dot={days.length <= 7 ? { r: 3, fill: 'var(--surface)', strokeWidth: 2 } : false}
           />
           {other && (
             <Area
@@ -281,7 +308,9 @@ export function Trends({ view, open }: { view: Report; open: (s: Service) => voi
                     <b>{pct.toFixed(1)}%</b>
                   </div>
                   <div className="track">
-                    <div style={{ width: pct + '%', background: i ? '#b6a8fa' : '#6b4aee' }} />
+                    <div
+                      style={{ width: pct + '%', background: i ? 'var(--bar)' : 'var(--brand)' }}
+                    />
                   </div>
                 </button>
               )

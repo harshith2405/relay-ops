@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, Check, Copy, TriangleAlert, X, ShieldCheck, Clock3 } from 'lucide-react'
 import type { Issue } from '../shared/ingestion'
-import { shift } from '../shared/dates'
+
 import { rule, type Metadata, type Service, type Report } from '../shared/metrics'
 import { date, label, number, percent, share } from './format'
 import { Trend } from './Charts'
@@ -28,14 +28,14 @@ export function Drawer({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="drawer" aria-describedby="drawer-desc">
+        <Dialog.Content className="drawer">
           <div className="row">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="control" aria-label="Close">
               <X size={17} />
             </Dialog.Close>
           </div>
-          <Dialog.Description id="drawer-desc">{description}</Dialog.Description>
+          <Dialog.Description>{description}</Dialog.Description>
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -133,11 +133,23 @@ function CopySummary({ text }: { text: string }) {
     </>
   )
 }
+function Rule() {
+  return (
+    <>
+      Compare the last 7 days with the preceding 7. Flag an error rate at least {rule.ratio}× the
+      baseline and up {rule.increase} percentage points or more. Require traffic every day and{' '}
+      {number(rule.minRequests)} requests per week. A zero baseline uses only the point threshold.
+    </>
+  )
+}
+
 export function Brief({ view, open }: { view: Report; open: (s: Service) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const s = view.services.find((s) => s.name === view.context)!
   const c = s.comparison
   const end = s.history.at(-1)!.date
   const available = view.services.filter((item) => item.comparison).length
+  const gap = s.history.slice(-14).find((day) => day.count === 0)
   const Flag = c?.flagged ? TriangleAlert : available ? ShieldCheck : Clock3
   const title =
     c?.flagged && view.services.length === 1
@@ -149,7 +161,9 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
           '% of errors'
         : available
           ? 'No weekly regression detected'
-          : 'More history needed'
+          : gap
+            ? 'Missing service data'
+            : 'More history needed'
   return (
     <section className="brief">
       <Terrain />
@@ -158,6 +172,7 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
           <Flag size={15} />
           {c?.flagged ? 'Needs attention' : available ? 'Weekly check' : 'Limited coverage'}
           <span>·</span>
+          {s.history.length >= 7 && '7-day check · '}
           {date(s.history.at(-7)?.date ?? s.history[0].date)} – {date(end)}
         </div>
         <h2>{title}</h2>
@@ -169,10 +184,23 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
               {Math.abs(c.traffic).toFixed(1)}% {c.traffic < 0 ? 'less' : 'more'} traffic.
             </>
           ) : available ? (
-            available +
-            ' of ' +
-            view.services.length +
-            ' services had enough data for a week-over-week comparison.'
+            view.services.length === 1 && c ? (
+              'Error rate was ' +
+              percent(c.current.rate) +
+              ' compared with ' +
+              percent(c.previous.rate) +
+              ' the previous week.'
+            ) : (
+              available +
+              ' of ' +
+              view.services.length +
+              ' services had enough data for a week-over-week comparison.'
+            )
+          ) : gap ? (
+            label(s.name) +
+            ' has no record on ' +
+            date(gap.date) +
+            '. The weekly check is paused for this service.'
           ) : (
             'Two full weeks with sufficient traffic are required to compare performance.'
           )}
@@ -182,9 +210,24 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
             {c?.flagged ? 'Investigate ' : 'Review '}
             {label(s.name)} <ArrowRight size={16} />
           </button>
-          <button onClick={() => open(s)}>
-            {c?.flagged ? 'Why was this flagged?' : 'How it works'}
+          <button
+            aria-expanded={expanded}
+            aria-controls="rule"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? 'Hide explanation' : c?.flagged ? 'Why was this flagged?' : 'How it works'}
           </button>
+        </div>
+        <div id="rule" hidden={!expanded}>
+          {c?.flagged && (
+            <h3>
+              {label(s.name)} · {c.ratio !== null && c.ratio.toFixed(2) + '× the previous rate · '}+
+              {c.increase.toFixed(2)} percentage points
+            </h3>
+          )}
+          <p>
+            <Rule />
+          </p>
         </div>
       </div>
     </section>
@@ -193,7 +236,7 @@ export function Brief({ view, open }: { view: Report; open: (s: Service) => void
 export function Investigation({ s, view, close }: { s: Service; view: Report; close: () => void }) {
   const c = s.comparison,
     end = s.history.at(-1)!
-  const start = shift(end.date, -6)
+  const start = s.history.at(-7)?.date ?? s.history[0].date
   return (
     <Drawer
       title={label(s.name)}
@@ -258,22 +301,20 @@ export function Investigation({ s, view, close }: { s: Service; view: Report; cl
       ) : (
         <p>Insufficient traffic or coverage for two complete weeks.</p>
       )}
-      <details open>
+      <details>
         <summary>Detection rule</summary>
         <p>
-          Compare the last 7 days with the preceding 7. Flag an error rate at least {rule.ratio}×
-          the baseline and up {rule.increase} percentage points or more. Require traffic every day
-          and {number(rule.minRequests)} requests per week. A zero baseline uses only the point
-          threshold.
+          <Rule />
         </p>
       </details>
       <h3>
         History · {date(s.history[0].date)} – {date(end.date)}
       </h3>
+      {s.firstFlag && <small className="flagMarker">First weekly flag · {date(s.firstFlag)}</small>}
       {(['rate', 'peak', 'requests'] as const).map((key, i) => (
         <div className="history" key={key}>
           <small>{['Daily error rate', 'Daily P95 latency', 'Daily requests'][i]}</small>
-          <Trend days={s.history} metric={key} mainName={label(s.name)} />
+          <Trend days={s.history} metric={key} mainName={label(s.name)} firstFlag={s.firstFlag} />
         </div>
       ))}
       <h3>Data notes for selected range</h3>

@@ -50,7 +50,15 @@ export const Terrain = memo(function Terrain() {
           fill="white"
         />
       ))}
-      <circle cx="501" cy="92" r="54" fill="url(#sun)" />
+      <circle className="sun" cx="501" cy="92" r="54" fill="url(#sun)" />
+      <g className="moon">
+        <circle cx="515" cy="80" r="48" fill="#dbecff" opacity=".08" />
+        <path d="M521 39A42 42 0 1 0 555 93A40 40 0 0 1 521 39" fill="#e8efff" />
+        <path
+          fill="white"
+          d="M568 30q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10M477 31q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6"
+        />
+      </g>
       <path d={'M' + ridges[0].join(' L') + 'V310H0Z'} fill="#281e69" />
       {ridges.map((points, i) => (
         <polyline

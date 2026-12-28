@@ -22,7 +22,9 @@ import { Numbers, Trends, Spark } from './Charts'
 import { label, number, percent, date, money } from './format'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
+import { ThemeSwitch } from './ThemeSwitch'
 import './style.css'
+import './theme.css'
 
 function DateRange({
   meta,
@@ -156,7 +158,7 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
     <section id="services" className="panel tablePanel">
       <div className="row">
         <h2>
-          Services <small>{view.services.length}</small>
+          Services <small>{list.length}</small>
         </h2>
         <label className="control">
           <Search size={16} />
@@ -213,7 +215,7 @@ function ServiceTable({ view, open }: { view: Report; open: (s: Service) => void
                   <Spark
                     values={s.days.map((d) => d.rate)}
                     id={'table' + i}
-                    color={s.comparison?.flagged ? '#e46343' : '#8069d9'}
+                    color={s.comparison?.flagged ? 'var(--danger)' : 'var(--brand)'}
                   />
                 </td>
                 <td>
@@ -308,7 +310,12 @@ function App() {
             <a href="#overview">Overview</a>
             <a href="#services">Services</a>
           </nav>
-          <button className="quality" onClick={() => open('quality')}>
+          <button
+            className="quality"
+            aria-label="Data quality"
+            disabled={!view}
+            onClick={() => open('quality')}
+          >
             <Database size={16} />
             Data quality <span>{meta.issues.length}</span>
           </button>
@@ -321,6 +328,7 @@ function App() {
             <ArrowDownToLine size={16} />
             <span>Export CSV</span>
           </button>
+          <ThemeSwitch />
         </div>
       </header>
       <main className="wrap">
@@ -396,6 +404,12 @@ function App() {
             )}
             {view.total.count > 0 && (
               <>
+                {length !== 7 && (
+                  <div className="period">
+                    Selected range · {date(filters.from)} – {date(filters.to)} · {length}{' '}
+                    {length === 1 ? 'day' : 'days'}
+                  </div>
+                )}
                 <Numbers view={view} />
                 <Trends view={view} open={open} />
               </>
