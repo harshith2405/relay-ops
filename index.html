@@ -3,12 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#073535" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      try {
+        theme = localStorage.getItem('relay.theme') || theme
+      } catch {}
+      document.documentElement.dataset.theme = theme
+      if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#131522'
+    </script>
     <link rel="icon" href="./relay.svg" />
     <title>Relay · Service overview</title>
-    <script type="module" crossorigin src="./assets/index-sLjH9u8x.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/charts-wL5OFA8s.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CnEIlALw.css">
+    <script type="module" crossorigin src="./assets/index-BIkC_5Ou.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/charts-B99fNq4o.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CQ66Ls1O.css">
   </head>
   <body>
     <div id="root"></div>
